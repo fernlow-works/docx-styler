@@ -1,6 +1,6 @@
 # Docx Styler
 
-Export Obsidian notes to Word (.docx) files that use real Word styles. Works on desktop and mobile. No Pandoc or other software to install.
+Export Obsidian notes to Word (.docx) files that use real Word styles. Works on desktop and mobile. No Pandoc or other software to install. [Docx Styler Pro](https://fernlowworks.gumroad.com/l/docxstylerpro?utm_source=readme&utm_medium=github&utm_campaign=teaser) (19 USD) adds your own Word template, page numbers, a cover page with a table of contents, and compiling a folder into one Word file.
 
 ## What you get for free
 
