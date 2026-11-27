@@ -23,6 +23,7 @@ export interface DocxStylerSettings {
 	tableOfContents: boolean;
 	tocLevels: number;
 	tocTitle: string;
+	captions: boolean;
 }
 
 export const DEFAULT_SETTINGS: DocxStylerSettings = {
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: DocxStylerSettings = {
 	tableOfContents: false,
 	tocLevels: 3,
 	tocTitle: "Contents",
+	captions: false,
 };
 
 /** Deepest heading level a table of contents can list. */
@@ -74,6 +76,7 @@ export function cleanSetting(key: EditableKey, value: unknown): DocxStylerSettin
 		case "pageNumbers":
 		case "coverPage":
 		case "tableOfContents":
+		case "captions":
 			return value === true;
 		case "tocLevels": {
 			const n = Number(value);
@@ -109,6 +112,7 @@ const TEXT = {
 	coverAuthor: ["Cover author", "Pro. Used when the note has no author property. Leave empty for none."],
 	tableOfContents: ["Table of contents", "Pro. Add a Word table of contents built from the heading styles. Word refreshes it when the file opens. A docx-toc property of true or false turns it on or off for one note."],
 	tocLevels: ["Table of contents levels", "Pro. Heading levels listed in the table of contents."],
+	captions: ["Figure and table captions", "Pro. A paragraph that starts with Figure: or Table: becomes a Word caption numbered by Word (Figure 1, Table 1, and so on), ready for a list of figures or tables. A docx-captions property of true or false turns it on or off for one note."],
 	tocTitle: ["Table of contents title", "Pro. Shown above the table in the TOC Heading style."],
 } as const;
 
@@ -156,6 +160,7 @@ export class DocxStylerSettingTab extends PluginSettingTab {
 					{ name: TEXT.tableOfContents[0], desc: TEXT.tableOfContents[1], control: { type: "toggle", key: "tableOfContents" } },
 					{ name: TEXT.tocLevels[0], desc: TEXT.tocLevels[1], control: { type: "slider", key: "tocLevels", min: 1, max: MAX_TOC_LEVELS, step: 1 } },
 					{ name: TEXT.tocTitle[0], desc: TEXT.tocTitle[1], control: { type: "text", key: "tocTitle", placeholder: DEFAULT_SETTINGS.tocTitle } },
+					{ name: TEXT.captions[0], desc: TEXT.captions[1], control: { type: "toggle", key: "captions" } },
 				],
 			},
 		];
@@ -241,6 +246,7 @@ export class DocxStylerSettingTab extends PluginSettingTab {
 		row("coverAuthor").addText((t) => t.setPlaceholder("Your name").setValue(s.coverAuthor).onChange(save("coverAuthor")));
 		row("tableOfContents").addToggle((t) => t.setValue(s.tableOfContents).onChange(save("tableOfContents")));
 		row("tocLevels").addSlider((sl) => sl.setLimits(1, MAX_TOC_LEVELS, 1).setValue(s.tocLevels).onChange(save("tocLevels")));
+		row("captions").addToggle((t) => t.setValue(s.captions).onChange(save("captions")));
 		row("tocTitle").addText((t) => t.setPlaceholder(DEFAULT_SETTINGS.tocTitle).setValue(s.tocTitle).onChange(save("tocTitle")));
 	}
 }

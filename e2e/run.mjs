@@ -226,7 +226,7 @@ async function main() {
 				items: defs.reduce((n, g) => n + (g.items?.length ?? 0), 0),
 			};
 		}, PLUGIN_ID);
-		check("Settings tab renders (declarative API)", settings.hasRows && settings.hasPro && settings.hasBuy && settings.items === 16, JSON.stringify(settings));
+		check("Settings tab renders (declarative API)", settings.hasRows && settings.hasPro && settings.hasBuy && settings.items === 17, JSON.stringify(settings));
 
 		// Setting change through setControlValue persists to data.json
 		await page.evaluate(async (id) => {
@@ -303,7 +303,7 @@ async function main() {
 		t0 = Date.now();
 		await page.evaluate((id) => app.commands.executeCommandById(`${id}:export-current-note`), PLUGIN_ID);
 		file = await waitForFile(OUT, t0);
-		const frontNotice = await page.evaluate(() => [...document.querySelectorAll(".notice")].some((n) => n.textContent.includes("cover page and table of contents are Pro features")));
+		const frontNotice = await page.evaluate(() => [...document.querySelectorAll(".notice")].some((n) => n.textContent.includes("cover page, table of contents and captions are Pro features")));
 		const gatedDoc = file ? spawnSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" }).stdout : "";
 		const gatedSettings = file ? spawnSync("unzip", ["-p", file, "word/settings.xml"], { encoding: "utf8" }).stdout : "";
 		check("Cover page and table of contents stay off without Pro and a notice explains it", file && frontNotice && !gatedDoc.includes("<w:sdt>") && !gatedDoc.includes('w:val="Subtitle"') && !gatedSettings.includes("updateFields"));
@@ -313,6 +313,26 @@ async function main() {
 			await tab.setControlValue("coverPage", false);
 			await tab.setControlValue("tableOfContents", false);
 		}, PLUGIN_ID);
+		// Captions are Pro too: without Pro the captions stay plain text, with a notice.
+		await waitNoticesGone(page);
+		await page.evaluate(async (id) => {
+			const tab = app.setting.pluginTabs.find((t) => t.id === id);
+			await tab.setControlValue("captions", true);
+			await app.workspace.getLeaf(false).openFile(app.vault.getFileByPath("Captions.md"));
+		}, PLUGIN_ID);
+		fs.rmSync(path.join(VAULT, "Exports/Captions.docx"), { force: true });
+		t0 = Date.now();
+		await page.evaluate((id) => app.commands.executeCommandById(`${id}:export-current-note`), PLUGIN_ID);
+		file = await waitForFile("Exports/Captions.docx", t0);
+		const capNotice = await page.evaluate(() => [...document.querySelectorAll(".notice")].some((n) => n.textContent.includes("table of contents and captions are Pro features")));
+		const capDoc = file ? spawnSync("unzip", ["-p", file, "word/document.xml"], { encoding: "utf8" }).stdout : "";
+		check("Captions stay plain text without Pro and a notice explains it", file && capNotice && !capDoc.includes("SEQ ") && capDoc.includes("Figure: A red square"));
+		await page.evaluate(async (id) => {
+			const tab = app.setting.pluginTabs.find((t) => t.id === id);
+			await tab.setControlValue("captions", false);
+			await app.workspace.getLeaf(false).openFile(app.vault.getFileByPath("Sample.md"));
+		}, PLUGIN_ID);
+		await waitNoticesGone(page);
 		// 4. Folder compile (Pro). Gated first, then unlocked the way a verified key would, without the network.
 		await page.evaluate(async (id) => {
 			const tab = app.setting.pluginTabs.find((t) => t.id === id);
@@ -427,6 +447,65 @@ async function main() {
 			const footerXml = spawnSync("unzip", ["-p", keep, "word/footer1.xml"], { encoding: "utf8" }).stdout;
 			check(`${c.label}: page numbers still on`, footerXml.includes("PAGE"));
 		}
+
+		// 6. Figure and table captions with Word SEQ numbering (Pro): single note and compiled folder.
+		const capCases = [
+			{
+				label: "captions-note",
+				kind: "note",
+				want: {
+					seq: ["Figure", "Table", "Figure", "Table"],
+					texts: ["Figure 1: A red square", "Table 1: Prices", "Figure 2: A second figure with emphasis", "Table 2: Second table"],
+					pdf: ["Figure 1: A red square", "Table 1: Prices", "Tea", "Figure 2: A second figure with emphasis", "Table 2: Second table", "Jam", "Figure skating is fun"],
+					plain: "Figure skating is fun",
+				},
+			},
+			{
+				label: "captions-folder",
+				kind: "folder",
+				folder: "Captioned",
+				want: {
+					seq: ["Figure", "Table", "Figure", "Table"],
+					texts: ["Figure 1: First folder figure", "Table 1: First folder table", "Figure 2: Second folder figure", "Table 2: Second folder table"],
+					pdf: ["Figure 1: First folder figure", "Table 1: First folder table", "Figure 2: Second folder figure", "Table 2: Second folder table"],
+				},
+			},
+		];
+		for (const c of capCases) {
+			await page.evaluate(
+				async (id) => {
+					const plugin = app.plugins.plugins[id];
+					Object.assign(plugin.settings, { captions: true, coverPage: false, tableOfContents: false, pageNumbers: false, templatePath: "" });
+					await plugin.saveSettings();
+					await app.workspace.getLeaf(false).openFile(app.vault.getFileByPath("Captions.md"));
+				},
+				PLUGIN_ID,
+			);
+			const rel = c.kind === "note" ? "Exports/Captions.docx" : `Exports/${c.folder}.docx`;
+			fs.rmSync(path.join(VAULT, rel), { force: true });
+			await sleep(300);
+			t0 = Date.now();
+			if (c.kind === "note") await page.evaluate((id) => app.commands.executeCommandById(`${id}:export-current-note`), PLUGIN_ID);
+			else await page.evaluate(({ id, folder }) => app.plugins.plugins[id].exportFolder(app.vault.getFolderByPath(folder)), { id: PLUGIN_ID, folder: c.folder });
+			file = await waitForFile(rel, t0);
+			check(`${c.label}: export writes the file`, file, rel);
+			if (!file) continue;
+			const keep = path.join(RESULTS, `${c.label}.docx`);
+			fs.copyFileSync(file, keep);
+			const lo = spawnSync("soffice", ["--headless", `-env:UserInstallation=file://${path.join(RUN, "lo-profile")}`, "--convert-to", "pdf", "--outdir", RESULTS, keep], { encoding: "utf8", timeout: 120000 });
+			const pdf = keep.replace(/\.docx$/, ".pdf");
+			check(`${c.label}: LibreOffice converts it to PDF`, lo.status === 0 && fs.existsSync(pdf));
+			const py = spawnSync("python3", [path.join(REPO, "e2e", "verify_captions.py"), keep, pdf, JSON.stringify(c.want)], { encoding: "utf8" });
+			let parsed = null;
+			try {
+				parsed = JSON.parse(py.stdout);
+			} catch {
+				/* reported below */
+			}
+			const bad = parsed ? Object.entries(parsed.checks).filter(([, v]) => !v).map(([k]) => k) : ["unparsable"];
+			check(`${c.label}: SEQ fields number Figure and Table captions in order`, py.status === 0, bad.length ? `failed: ${bad.join(", ")} ${py.stdout} ${py.stderr}` : `${Object.keys(parsed.checks).length} checks`);
+			fs.writeFileSync(path.join(RESULTS, `${c.label}.json`), py.stdout);
+		}
 		await waitNoticesGone(page);
 		await page.evaluate(async (id) => {
 			const plugin = app.plugins.plugins[id];
@@ -435,6 +514,7 @@ async function main() {
 			plugin.settings.pageNumbers = false;
 			plugin.settings.coverPage = false;
 			plugin.settings.tableOfContents = false;
+			plugin.settings.captions = false;
 			await plugin.saveSettings();
 			const t = app.vault.getFolderByPath("Templates");
 			if (t) await app.vault.delete(t, true);

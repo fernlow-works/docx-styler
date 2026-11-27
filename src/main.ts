@@ -1,6 +1,7 @@
 import { Menu, Notice, Plugin, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import JSZip from "jszip";
 import { buildDocx, buildManuscript, ManuscriptNote } from "./docx-builder";
+import { resolveCaptions } from "./captions";
 import { collectNotes } from "./compile";
 import { FolderModal } from "./folder-modal";
 import { resolveFrontMatter, wantsFrontMatter } from "./front-matter";
@@ -172,6 +173,7 @@ export default class DocxStylerPlugin extends Plugin {
 				pageNumbers: s.pageNumbers,
 				cover: front.cover,
 				toc: front.toc,
+				captions: resolveCaptions(folderNote ? this.properties(folderNote) : null, s),
 			});
 			const outPath = await this.outputPathFor(name, folder.parent?.path ?? "");
 			const existing = this.app.vault.getAbstractFileByPath(outPath);
@@ -190,9 +192,10 @@ export default class DocxStylerPlugin extends Plugin {
 		try {
 			const s = this.settings;
 			const front = resolveFrontMatter(file.basename, this.properties(file), s);
-			const wantsPro = Boolean(s.templatePath) || s.pageNumbers || wantsFrontMatter(front);
+			const captions = resolveCaptions(this.properties(file), s);
+			const wantsPro = Boolean(s.templatePath) || s.pageNumbers || wantsFrontMatter(front) || captions;
 			const pro = wantsPro && this.proActive();
-			if (wantsPro && !pro) new Notice("Word template, page numbers, cover page and table of contents are Pro features. Exporting without them.");
+			if (wantsPro && !pro) new Notice("Word template, page numbers, cover page, table of contents and captions are Pro features. Exporting without them.");
 
 			const prepared = prepare(await this.app.vault.cachedRead(file), s.stripFrontmatter);
 			const data = await buildDocx(
@@ -206,6 +209,7 @@ export default class DocxStylerPlugin extends Plugin {
 					pageNumbers: pro && s.pageNumbers,
 					cover: pro ? front.cover : null,
 					toc: pro ? front.toc : null,
+					captions: pro && captions,
 				},
 				{
 					load: async (target) => {

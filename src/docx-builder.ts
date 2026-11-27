@@ -14,6 +14,7 @@ import {
 	PageNumber,
 	Paragraph,
 	ParagraphChild,
+	SimpleField,
 	Table,
 	TableOfContents,
 	TableCell,
@@ -25,6 +26,7 @@ import type { Tokens } from "marked";
 import { calloutHeader, lex, Prepared } from "./markdown";
 import { readImageInfo } from "./image-size";
 import type { PageSize } from "./settings";
+import { parseCaption } from "./captions";
 import type { CoverOptions, TocOptions } from "./front-matter";
 
 export interface BuildOptions {
@@ -40,6 +42,8 @@ export interface BuildOptions {
 	cover?: CoverOptions | null;
 	/** Word table of contents field built from the heading styles (Pro). */
 	toc?: TocOptions | null;
+	/** Figure and table captions with Word SEQ numbering (Pro). */
+	captions?: boolean;
 }
 
 export interface Assets {
@@ -97,6 +101,9 @@ class Builder {
 	private listInstance = 0;
 	/** Depth of every heading written, so the table of contents knows if it will have entries. */
 	private headingDepths: number[] = [];
+	/** Last number given to each caption label. Word's SEQ fields count over the whole document, so compiled notes continue. */
+	private captionCounts: Record<string, number> = {};
+	private usedCaptions = false;
 
 	constructor(
 		private prepared: Prepared,
@@ -273,6 +280,35 @@ class Builder {
 		return new Table({ rows: tableRows, width: { size: 100, type: WidthType.PERCENTAGE } });
 	}
 
+	/**
+	 * A caption paragraph in Word's Caption style: the label, a SEQ field (with its number as the cached result, so it
+	 * reads right before Word updates fields) and the text. Returns null when the paragraph is not a caption.
+	 */
+	private async caption(token: Tokens.Generic): Promise<Paragraph | null> {
+		if (!this.opts.captions) return null;
+		const found = parseCaption(String(token.text ?? token.raw ?? ""));
+		if (!found) return null;
+		const tokens = (token.tokens ?? []) as Tokens.Generic[];
+		const first = tokens[0];
+		// Drop the typed label from the first piece of text. A caption that starts with other markup is left alone.
+		if (!first || first.type !== "text" || tokens.length === 0) return null;
+		const stripped = String(first.text ?? first.raw ?? "").replace(/^[^:.]*[:.][ \t]+/, "");
+		const rest = [{ ...first, text: stripped, raw: stripped, tokens: undefined }, ...tokens.slice(1)] as Tokens.Generic[];
+		const n = (this.captionCounts[found.label] ?? 0) + 1;
+		this.captionCounts[found.label] = n;
+		this.usedCaptions = true;
+		return new Paragraph({
+			style: "Caption",
+			keepNext: found.label === "Table",
+			children: [
+				new TextRun({ text: `${found.label} ` }),
+				new SimpleField(`SEQ ${found.label} \\* ARABIC`, String(n)),
+				new TextRun({ text: ": " }),
+				...(await this.inline(rest)),
+			],
+		});
+	}
+
 	async blocks(tokens: Tokens.Generic[]): Promise<Block[]> {
 		const out: Block[] = [];
 		for (const t of tokens) {
@@ -284,9 +320,11 @@ class Builder {
 					break;
 				}
 				case "paragraph":
-				case "text":
-					out.push(new Paragraph({ children: await this.inline(t.tokens ?? [t]) }));
+				case "text": {
+					const caption = t.type === "paragraph" ? await this.caption(t) : null;
+					out.push(caption ?? new Paragraph({ children: await this.inline(t.tokens ?? [t]) }));
 					break;
+				}
 				case "list":
 					await this.list(t, 0, out);
 					break;
@@ -337,6 +375,9 @@ class Builder {
 				paragraph: { spacing: { before: 0, after: 0 }, shading: { type: "clear", fill: "F2F2F2", color: "auto" } },
 			},
 			...this.frontStyles(),
+			...(this.usedCaptions
+				? [{ id: "Caption", name: "caption", basedOn: "Normal", next: "Normal", run: { italics: true, color: "44546A", size: 18 }, paragraph: { spacing: { before: 60, after: 200 } } }]
+				: []),
 		].filter((s) => !has(s.id)) as IParagraphStyleOptions[];
 		const characterStyles: ICharacterStyleOptions[] = [
 			{ id: "DocxStylerInlineCode", name: "Inline code", basedOn: "DefaultParagraphFont", run: { font: "Consolas", shading: { type: "clear", fill: "F2F2F2", color: "auto" } } },
