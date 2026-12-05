@@ -1,6 +1,23 @@
 # Docx Styler
 
-Export Obsidian notes to Word (.docx) files that use real Word styles. Works on desktop and mobile. No Pandoc or other software to install. [Docx Styler Pro](https://fernlowworks.gumroad.com/l/docxstylerpro?utm_source=readme&utm_medium=own&utm_campaign=docx-styler) (19 USD) adds your own Word template, page numbers, a cover page, a table of contents, and compiling a folder into one Word file.
+Export Obsidian notes to Word (.docx) with real Word styles, on desktop and mobile, with no Pandoc to install. [Docx Styler Pro](https://fernlowworks.gumroad.com/l/docxstylerpro?utm_source=readme&utm_medium=own&utm_campaign=docx-styler) (19 USD) adds your own Word template, page numbers, a cover page, a table of contents, figure and table captions, and compiling a folder into one Word file.
+
+## Free and Pro
+
+| Feature | Free | Pro |
+| --- | --- | --- |
+| Export the current note to a Word (.docx) file | Yes | Yes |
+| Real Word heading styles, lists, tables, images and footnotes | Yes | Yes |
+| Works on desktop and mobile, with no Pandoc to install | Yes | Yes |
+| Your own Word template (fonts, colors, spacing, heading looks) | No | Yes |
+| Page numbers in the footer | No | Yes |
+| Cover page | No | Yes |
+| Table of contents | No | Yes |
+| Figure and table captions with automatic Word numbering | No | Yes |
+| Compile a folder into one Word file | No | Yes |
+| Price | Free | 19 USD one-time, up to 5 devices |
+
+[Buy Docx Styler Pro on Gumroad](https://fernlowworks.gumroad.com/l/docxstylerpro?utm_source=readme&utm_medium=own&utm_campaign=docx-styler).
 
 ## What you get for free
 
@@ -30,7 +47,7 @@ Pro adds:
 
 Price: 19 USD, one-time. Use your key on up to 5 devices.
 
-[Buy Docx Styler Pro on Gumroad](https://fernlowworks.gumroad.com/l/docxstylerpro). Your license key is in the Gumroad receipt email.
+[Buy Docx Styler Pro on Gumroad](https://fernlowworks.gumroad.com/l/docxstylerpro?utm_source=readme&utm_medium=own&utm_campaign=docx-styler). Your license key is in the Gumroad receipt email.
 
 After buying, paste your key into **Settings > Docx Styler > License key** and click **Activate**.
 
